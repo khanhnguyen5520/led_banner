@@ -125,79 +125,78 @@ class _EditorScreenState extends State<EditorScreen>
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
     final colorScheme = Theme.of(context).colorScheme;
+    final vm = widget.viewModel;
 
-    return ListenableBuilder(
-      listenable: widget.viewModel,
-      builder: (context, _) {
-        final vm = widget.viewModel;
-        final config = vm.config;
-
-        return Scaffold(
-          appBar: AppBar(
-            title: Row(
-              children: <Widget>[
-                Container(
-                  width: 10,
-                  height: 10,
-                  decoration: BoxDecoration(
-                    color: colorScheme.primary,
-                    shape: BoxShape.circle,
-                    boxShadow: <BoxShadow>[
-                      BoxShadow(color: colorScheme.primary, blurRadius: 8),
-                    ],
-                  ),
-                ),
-                const SizedBox(width: 10),
-                Flexible(
-                  child: Text(
-                    l10n.appTitle,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(fontWeight: FontWeight.w800),
-                  ),
-                ),
-              ],
+    return Scaffold(
+      appBar: AppBar(
+        title: Row(
+          children: <Widget>[
+            Container(
+              width: 10,
+              height: 10,
+              decoration: BoxDecoration(
+                color: colorScheme.primary,
+                shape: BoxShape.circle,
+                boxShadow: <BoxShadow>[
+                  BoxShadow(color: colorScheme.primary, blurRadius: 8),
+                ],
+              ),
             ),
-            actions: <Widget>[
-              IconButton(
-                tooltip: l10n.historyTooltip,
-                onPressed: _openHistory,
-                icon: _SvgIcon(Assets.icons.clockFading),
+            const SizedBox(width: 10),
+            Flexible(
+              child: Text(
+                l10n.appTitle,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(fontWeight: FontWeight.w800),
               ),
-              IconButton(
-                tooltip: l10n.randomizeTooltip,
-                onPressed: () {
-                  vm.applyRandomStyle();
-                  ScaffoldMessenger.of(context)
-                    ..hideCurrentSnackBar()
-                    ..showSnackBar(
-                      SnackBar(
-                        content: Text(l10n.randomStyleApplied),
-                        duration: const Duration(milliseconds: 1100),
-                      ),
-                    );
-                },
-                icon: _SvgIcon(Assets.icons.dices),
-              ),
-              IconButton(
-                tooltip: l10n.exportTooltip,
-                onPressed: () => showExportVideoDialog(
-                  context,
-                  config: config,
-                  exportService: widget.videoExportService,
-                ),
-                icon: _SvgIcon(Assets.icons.imagePlay),
-              ),
-              IconButton(
-                tooltip: l10n.settingsTooltip,
-                onPressed: () => showSettingsSheet(context, vm),
-                icon: _SvgIcon(Assets.icons.settings2),
-              ),
-            ],
+            ),
+          ],
+        ),
+        actions: <Widget>[
+          IconButton(
+            tooltip: l10n.historyTooltip,
+            onPressed: _openHistory,
+            icon: _SvgIcon(Assets.icons.clockFading),
           ),
-          body: Column(
-            children: <Widget>[
-              // Live 16:9 LED Preview Bezel.
-              Padding(
+          IconButton(
+            tooltip: l10n.randomizeTooltip,
+            onPressed: () {
+              vm.applyRandomStyle();
+              ScaffoldMessenger.of(context)
+                ..hideCurrentSnackBar()
+                ..showSnackBar(
+                  SnackBar(
+                    content: Text(l10n.randomStyleApplied),
+                    duration: const Duration(milliseconds: 1100),
+                  ),
+                );
+            },
+            icon: _SvgIcon(Assets.icons.dices),
+          ),
+          IconButton(
+            tooltip: l10n.exportTooltip,
+            onPressed: () => showExportVideoDialog(
+              context,
+              config: vm.config,
+              exportService: widget.videoExportService,
+            ),
+            icon: _SvgIcon(Assets.icons.imagePlay),
+          ),
+          IconButton(
+            tooltip: l10n.settingsTooltip,
+            onPressed: () => showSettingsSheet(context, vm),
+            icon: _SvgIcon(Assets.icons.settings2),
+          ),
+        ],
+      ),
+      body: Column(
+        children: <Widget>[
+          // Live 16:9 LED Preview Bezel.
+          ListenableBuilder(
+            listenable: vm,
+            builder: (context, _) {
+              final config = vm.config;
+              return Padding(
                 padding: const EdgeInsets.fromLTRB(16, 4, 16, 10),
                 child: ConstrainedBox(
                   constraints: const BoxConstraints(maxHeight: 168),
@@ -281,115 +280,124 @@ class _EditorScreenState extends State<EditorScreen>
                     ),
                   ),
                 ),
-              ),
-
-              // Message input + quick emojis.
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 16),
-                child: Row(
-                  children: <Widget>[
-                    Expanded(
-                      child: TextField(
-                        controller: _textController,
-                        onChanged: vm.setText,
-                        textInputAction: TextInputAction.done,
-                        decoration: InputDecoration(
-                          hintText: l10n.messageHint,
-                          prefixIcon: UnconstrainedBox(
-                            child: _SvgIcon(
-                              Assets.icons.aLargeSmall,
-                              size: 20,
-                              color: colorScheme.onSurfaceVariant,
-                            ),
-                          ),
-                          suffixIcon: config.text.isNotEmpty
-                              ? IconButton(
-                                  tooltip: l10n.clearText,
-                                  onPressed: () {
-                                    _textController.clear();
-                                    vm.setText('');
-                                  },
-                                  icon: const Icon(Icons.close_rounded),
-                                )
-                              : null,
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 10),
-                    FilledButton(
-                      style: FilledButton.styleFrom(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 16,
-                          vertical: 15,
-                        ),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(14),
-                        ),
-                      ),
-                      onPressed: _openFullScreenPlayer,
-                      child: const Icon(Icons.play_arrow_rounded),
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(height: 8),
-              SizedBox(
-                height: 36,
-                child: ListView.separated(
-                  padding: const EdgeInsets.symmetric(horizontal: 16),
-                  scrollDirection: Axis.horizontal,
-                  itemCount: PresetTemplates.quickEmojis.length,
-                  separatorBuilder: (_, _) => const SizedBox(width: 6),
-                  itemBuilder: (context, index) {
-                    final emoji = PresetTemplates.quickEmojis[index];
-                    return ActionChip(
-                      label: Text(emoji, style: const TextStyle(fontSize: 16)),
-                      padding: const EdgeInsets.symmetric(horizontal: 4),
-                      visualDensity: VisualDensity.compact,
-                      onPressed: () => vm.appendEmoji(emoji),
-                    );
-                  },
-                ),
-              ),
-              const SizedBox(height: 8),
-
-              // 5-Tab Studio Controls.
-              Expanded(
-                child: Stack(
-                  children: <Widget>[
-                    TabBarView(
-                      controller: _tabController,
-                      children: <Widget>[
-                        TextTab(viewModel: vm),
-                        EffectsTab(viewModel: vm),
-                        LedStyleTab(viewModel: vm),
-                        BackgroundTab(viewModel: vm),
-                        MediaDrawTab(
-                          viewModel: vm,
-                          onOpenDrawingBoard: _openDrawingBoard,
-                        ),
-                      ],
-                    ),
-                    Positioned(
-                      left: 16,
-                      right: 16,
-                      bottom: 0,
-                      child: SafeArea(
-                        top: false,
-                        minimum: const EdgeInsets.only(bottom: 12),
-                        child: _StudioPillTabBar(
-                          controller: _tabController,
-                          l10n: l10n,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ],
+              );
+            },
           ),
-        );
-      },
+
+          // Message input + quick emojis.
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            child: Row(
+              children: <Widget>[
+                Expanded(
+                  child: TextField(
+                    controller: _textController,
+                    onChanged: vm.setText,
+                    textInputAction: TextInputAction.done,
+                    decoration: InputDecoration(
+                      hintText: l10n.messageHint,
+                      prefixIcon: UnconstrainedBox(
+                        child: _SvgIcon(
+                          Assets.icons.aLargeSmall,
+                          size: 20,
+                          color: colorScheme.onSurfaceVariant,
+                        ),
+                      ),
+                      suffixIcon: ValueListenableBuilder<TextEditingValue>(
+                        valueListenable: _textController,
+                        builder: (context, value, _) {
+                          if (value.text.isEmpty) {
+                            return const SizedBox.shrink();
+                          }
+                          return IconButton(
+                            tooltip: l10n.clearText,
+                            onPressed: () {
+                              _textController.clear();
+                              vm.setText('');
+                            },
+                            icon: const Icon(Icons.close_rounded),
+                          );
+                        },
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 10),
+                FilledButton(
+                  style: FilledButton.styleFrom(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 16,
+                      vertical: 15,
+                    ),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(14),
+                    ),
+                  ),
+                  onPressed: _openFullScreenPlayer,
+                  child: const Icon(Icons.play_arrow_rounded),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 8),
+          SizedBox(
+            height: 36,
+            child: ListView.separated(
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              scrollDirection: Axis.horizontal,
+              itemCount: PresetTemplates.quickEmojis.length,
+              separatorBuilder: (_, _) => const SizedBox(width: 6),
+              itemBuilder: (context, index) {
+                final emoji = PresetTemplates.quickEmojis[index];
+                return ActionChip(
+                  label: Text(emoji, style: const TextStyle(fontSize: 16)),
+                  padding: const EdgeInsets.symmetric(horizontal: 4),
+                  visualDensity: VisualDensity.compact,
+                  onPressed: () => vm.appendEmoji(emoji),
+                );
+              },
+            ),
+          ),
+          const SizedBox(height: 8),
+
+          // 5-Tab Studio Controls.
+          Expanded(
+            child: Stack(
+              children: <Widget>[
+                ListenableBuilder(
+                  listenable: vm,
+                  builder: (context, _) => TabBarView(
+                    controller: _tabController,
+                    children: <Widget>[
+                      TextTab(viewModel: vm),
+                      EffectsTab(viewModel: vm),
+                      LedStyleTab(viewModel: vm),
+                      BackgroundTab(viewModel: vm),
+                      MediaDrawTab(
+                        viewModel: vm,
+                        onOpenDrawingBoard: _openDrawingBoard,
+                      ),
+                    ],
+                  ),
+                ),
+                Positioned(
+                  left: 16,
+                  right: 16,
+                  bottom: 0,
+                  child: SafeArea(
+                    top: false,
+                    minimum: const EdgeInsets.only(bottom: 12),
+                    child: _StudioPillTabBar(
+                      controller: _tabController,
+                      l10n: l10n,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
     );
   }
 }

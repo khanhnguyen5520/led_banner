@@ -30,20 +30,20 @@ class LedBannerApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return ListenableBuilder(
-      listenable: viewModel,
-      builder: (context, _) {
+    return ValueListenableBuilder<AppSettings>(
+      valueListenable: viewModel.settingsListenable,
+      builder: (context, settings, _) {
         return MaterialApp(
           debugShowCheckedModeBanner: false,
           title: 'LED Banner',
           theme: AppTheme.lightTheme,
           darkTheme: AppTheme.darkTheme,
-          themeMode: switch (viewModel.settings.themeMode) {
+          themeMode: switch (settings.themeMode) {
             AppThemeMode.system => ThemeMode.system,
             AppThemeMode.light => ThemeMode.light,
             AppThemeMode.dark => ThemeMode.dark,
           },
-          locale: Locale(viewModel.settings.localeCode),
+          locale: Locale(settings.localeCode),
           localizationsDelegates: const <LocalizationsDelegate<dynamic>>[
             AppLocalizations.delegate,
             GlobalMaterialLocalizations.delegate,

@@ -1,7 +1,7 @@
 import 'dart:math' as math;
-import 'dart:typed_data';
 import 'dart:ui' as ui;
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import '../../../domain/models/banner_config.dart';
@@ -13,15 +13,21 @@ import 'led_grid_mask_cache.dart';
 class LedBannerPainter extends CustomPainter {
   const LedBannerPainter({
     required this.config,
-    required this.elapsedSeconds,
+    required double elapsedSeconds,
+    this.elapsedListenable,
     this.backgroundImage,
     this.ledMaskTile,
     this.hasLiveVideoBackground = false,
     this.forceCenterText = false,
-  });
+  })  : _fixedElapsed = elapsedSeconds,
+        super(repaint: elapsedListenable);
 
   final BannerConfig config;
-  final double elapsedSeconds;
+  final double _fixedElapsed;
+
+  /// Optional animation clock; when set, only repaint (not rebuild) occurs.
+  final ValueListenable<double>? elapsedListenable;
+  double get elapsedSeconds => elapsedListenable?.value ?? _fixedElapsed;
   final ui.Image? backgroundImage;
   final ui.Image? ledMaskTile;
   final bool hasLiveVideoBackground;
@@ -206,18 +212,10 @@ class LedBannerPainter extends CustomPainter {
     final fontSize = (size.height * config.fontSizeFactor).clamp(10.0, 900.0);
     final baseStyle = FontHelper.resolveFromConfig(config, fontSize);
 
-    // Measure text width using a white base style.
-    final measurePainter = TextPainter(
-      text: TextSpan(
-        text: config.text,
-        style: baseStyle.copyWith(color: Colors.white),
-      ),
-      textDirection: TextDirection.ltr,
-      maxLines: 1,
-    )..layout();
-
-    final textWidth = measurePainter.width;
-    final textHeight = measurePainter.height;
+    // Text metrics are cached: they only change with text/font settings.
+    final metrics = _measureCached(baseStyle, fontSize);
+    final textWidth = metrics.width;
+    final textHeight = metrics.height;
     final dy = (size.height - textHeight) / 2;
 
     final double dx;
@@ -318,6 +316,31 @@ class LedBannerPainter extends CustomPainter {
       maxLines: 1,
     )..layout();
     fillPainter.paint(canvas, offset);
+  }
+
+  static final Map<String, Size> _metricsCache = <String, Size>{};
+
+  Size _measureCached(TextStyle baseStyle, double fontSize) {
+    final key = '${config.text}|${config.fontId}|${config.isBold}|'
+        '${config.isItalic}|${config.letterSpacing}|'
+        '${fontSize.toStringAsFixed(1)}';
+    final cached = _metricsCache[key];
+    if (cached != null) return cached;
+    final tp = TextPainter(
+      text: TextSpan(
+        text: config.text,
+        style: baseStyle.copyWith(color: Colors.white),
+      ),
+      textDirection: TextDirection.ltr,
+      maxLines: 1,
+    )..layout();
+    final size = Size(tp.width, tp.height);
+    tp.dispose();
+    if (_metricsCache.length >= 48) {
+      _metricsCache.remove(_metricsCache.keys.first);
+    }
+    _metricsCache[key] = size;
+    return size;
   }
 
   Color _primaryGlowColor() {
@@ -468,20 +491,30 @@ class LedBannerPainter extends CustomPainter {
     final scaledPitch =
         (config.ledDotPitch * (size.height / 220.0)).clamp(3.0, 48.0);
     final scale = scaledPitch / LedGridMaskCache.tileSizePx;
-    final matrix = Float64List.fromList(<double>[
-      scale, 0, 0, 0,
-      0, scale, 0, 0,
-      0, 0, 1, 0,
-      0, 0, 0, 1,
-    ]);
-    final shader = ui.ImageShader(
-      tile,
-      TileMode.repeated,
-      TileMode.repeated,
-      matrix,
-    );
-    canvas.drawRect(Offset.zero & size, Paint()..shader = shader);
+    if (!identical(_shaderTile, tile) || _shaderScale != scale) {
+      final matrix = Float64List.fromList(<double>[
+        scale, 0, 0, 0,
+        0, scale, 0, 0,
+        0, 0, 1, 0,
+        0, 0, 0, 1,
+      ]);
+      _shader = ui.ImageShader(
+        tile,
+        TileMode.repeated,
+        TileMode.repeated,
+        matrix,
+      );
+      _shaderTile = tile;
+      _shaderScale = scale;
+    }
+    _maskPaint.shader = _shader;
+    canvas.drawRect(Offset.zero & size, _maskPaint);
   }
+
+  static ui.Image? _shaderTile;
+  static double _shaderScale = 0;
+  static ui.ImageShader? _shader;
+  static final Paint _maskPaint = Paint();
 
   void _paintAnimatedTheme(
     Canvas canvas,
@@ -542,6 +575,7 @@ class LedBannerPainter extends CustomPainter {
               ],
             ).createShader(rect),
         );
+        final starPaint = Paint();
         for (var i = 0; i < 42; i++) {
           final seed = i * 37.13;
           final x = ((seed * 19.7 + t * (12 + (i % 5) * 6)) % 100) /
@@ -553,7 +587,7 @@ class LedBannerPainter extends CustomPainter {
           canvas.drawCircle(
             Offset(x, y),
             r.clamp(0.8, 4.5),
-            Paint()..color = Colors.white.withValues(alpha: twinkle),
+            starPaint..color = Colors.white.withValues(alpha: twinkle),
           );
         }
         break;
@@ -651,6 +685,7 @@ class LedBannerPainter extends CustomPainter {
           const Color(0xFF39FF14),
           const Color(0xFFFF8A00),
         ];
+        final confettiPaint = Paint();
         for (var i = 0; i < 32; i++) {
           final x = (((i * 71.3) % 100) / 100.0) * size.width +
               math.sin(t * 2.5 + i) * size.height * 0.04;
@@ -662,7 +697,7 @@ class LedBannerPainter extends CustomPainter {
           canvas.rotate(t * 3.0 + i);
           canvas.drawRect(
             Rect.fromCenter(center: Offset.zero, width: w, height: w * 0.55),
-            Paint()..color = confettiColors[i % confettiColors.length],
+            confettiPaint..color = confettiColors[i % confettiColors.length],
           );
           canvas.restore();
         }
@@ -716,6 +751,7 @@ class LedBannerPainter extends CustomPainter {
               colors: <Color>[Color(0xFF061B29), Color(0xFF0B2F3A)],
             ).createShader(rect),
         );
+        final snowPaint = Paint()..color = Colors.white.withValues(alpha: 0.8);
         for (var i = 0; i < 36; i++) {
           final x = (((i * 43.7) % 100) / 100.0) * size.width +
               math.sin(t * 1.6 + i) * size.height * 0.03;
@@ -725,7 +761,7 @@ class LedBannerPainter extends CustomPainter {
           canvas.drawCircle(
             Offset(x, y),
             r,
-            Paint()..color = Colors.white.withValues(alpha: 0.8),
+            snowPaint,
           );
         }
         break;
@@ -745,6 +781,9 @@ class LedBannerPainter extends CustomPainter {
           const Color(0xFF00E5FF),
         ];
         final count = 12;
+        final glowPaint = Paint()
+          ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 8);
+        final corePaint = Paint();
         for (var i = 0; i < count; i++) {
           final x = size.width * ((i + 0.5) / count);
           final twinkle = 0.4 + 0.6 * (0.5 + 0.5 * math.sin(t * 4.5 + i * 1.4));
@@ -754,14 +793,12 @@ class LedBannerPainter extends CustomPainter {
             canvas.drawCircle(
               Offset(x, y),
               r * 1.8,
-              Paint()
-                ..color = color.withValues(alpha: 0.35 * twinkle)
-                ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 8),
+              glowPaint..color = color.withValues(alpha: 0.35 * twinkle),
             );
             canvas.drawCircle(
               Offset(x, y),
               r * 0.75,
-              Paint()..color = color.withValues(alpha: twinkle),
+              corePaint..color = color.withValues(alpha: twinkle),
             );
           }
         }

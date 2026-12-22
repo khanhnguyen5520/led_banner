@@ -30,6 +30,9 @@ class EditorViewModel extends ChangeNotifier {
 
   AppSettings _settings = const AppSettings();
   AppSettings get settings => _settings;
+  final ValueNotifier<AppSettings> _settingsNotifier =
+      ValueNotifier<AppSettings>(const AppSettings());
+  ValueListenable<AppSettings> get settingsListenable => _settingsNotifier;
 
   List<BannerHistoryItem> _history = const <BannerHistoryItem>[];
   List<BannerHistoryItem> get history => _history;
@@ -56,6 +59,7 @@ class EditorViewModel extends ChangeNotifier {
     ]);
     _config = results[0] as BannerConfig;
     _settings = results[1] as AppSettings;
+    _settingsNotifier.value = _settings;
     _history = results[2] as List<BannerHistoryItem>;
     _isInitialized = true;
     notifyListeners();
@@ -344,6 +348,7 @@ class EditorViewModel extends ChangeNotifier {
   Future<void> updateSettings(AppSettings next) async {
     if (next == _settings) return;
     _settings = next;
+    _settingsNotifier.value = next;
     notifyListeners();
     await _repository.saveSettings(next);
   }
@@ -351,6 +356,7 @@ class EditorViewModel extends ChangeNotifier {
   @override
   void dispose() {
     _persistDebounce?.cancel();
+    _settingsNotifier.dispose();
     super.dispose();
   }
 }

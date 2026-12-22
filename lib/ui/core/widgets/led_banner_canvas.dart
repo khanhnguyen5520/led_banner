@@ -39,7 +39,8 @@ class _LedBannerCanvasState extends State<LedBannerCanvas>
     with SingleTickerProviderStateMixin {
   late final Ticker _ticker;
   Duration _lastTick = Duration.zero;
-  double _elapsedSeconds = 1.1;
+  // Drives repaint only (no widget rebuild per frame).
+  final ValueNotifier<double> _elapsed = ValueNotifier<double>(1.1);
 
   ui.Image? _loadedBgImage;
   String? _loadedBgImagePath;
@@ -52,26 +53,38 @@ class _LedBannerCanvasState extends State<LedBannerCanvas>
   void initState() {
     super.initState();
     _ticker = createTicker(_onTick);
-    if (widget.isPlaying) {
-      _ticker.start();
-    }
+    _syncTicker();
     _syncBackgroundMedia();
+  }
+
+  /// True when the banner has any time-dependent visual element.
+  static bool _needsAnimation(BannerConfig c) {
+    final scrolls = c.text.isNotEmpty &&
+        c.direction != ScrollDirection.staticText &&
+        c.speed > 0.05;
+    return scrolls ||
+        c.blinkEnabled ||
+        c.textColorMode == TextColorMode.rainbow ||
+        c.backgroundType == BackgroundType.theme;
+  }
+
+  void _syncTicker() {
+    final shouldRun = widget.isPlaying && _needsAnimation(widget.config);
+    if (shouldRun) {
+      if (!_ticker.isActive) {
+        _lastTick = Duration.zero;
+        _ticker.start();
+      }
+    } else if (_ticker.isActive) {
+      _ticker.stop();
+    }
   }
 
   @override
   void didUpdateWidget(covariant LedBannerCanvas oldWidget) {
     super.didUpdateWidget(oldWidget);
 
-    if (widget.isPlaying != oldWidget.isPlaying) {
-      if (widget.isPlaying) {
-        _lastTick = Duration.zero;
-        if (!_ticker.isActive) {
-          _ticker.start();
-        }
-      } else {
-        _ticker.stop();
-      }
-    }
+    _syncTicker();
 
     if (widget.config.backgroundType != oldWidget.config.backgroundType ||
         widget.config.backgroundImagePath !=
@@ -91,9 +104,7 @@ class _LedBannerCanvasState extends State<LedBannerCanvas>
     final dt = (elapsed - _lastTick).inMicroseconds / 1000000.0;
     _lastTick = elapsed;
     if (dt > 0 && dt < 0.25 && mounted) {
-      setState(() {
-        _elapsedSeconds += dt;
-      });
+      _elapsed.value += dt;
     }
   }
 
@@ -203,6 +214,7 @@ class _LedBannerCanvasState extends State<LedBannerCanvas>
   @override
   void dispose() {
     _ticker.dispose();
+    _elapsed.dispose();
     _disposeLoadedImage();
     unawaited(_disposeVideo());
     super.dispose();
@@ -246,7 +258,8 @@ class _LedBannerCanvasState extends State<LedBannerCanvas>
             CustomPaint(
               painter: LedBannerPainter(
                 config: widget.config,
-                elapsedSeconds: _elapsedSeconds,
+                elapsedSeconds: _elapsed.value,
+                elapsedListenable: _elapsed,
                 backgroundImage: _loadedBgImage,
                 ledMaskTile: maskTile,
                 hasLiveVideoBackground: hasLiveVideo,
